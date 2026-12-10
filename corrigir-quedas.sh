@@ -50,7 +50,18 @@ aplicar settings put global settings_enable_monitor_phantom_procs false || av "s
 mp="$(adb -s "$CON" shell device_config get activity_manager max_phantom_processes 2>/dev/null | tr -d '\r')"
 mon="$(adb -s "$CON" shell settings get global settings_enable_monitor_phantom_procs 2>/dev/null | tr -d '\r')"
 inf "max_phantom_processes = ${mp:-?}   monitor = ${mon:-?}"
+# Diagnóstico: por que o Android encerrou o Termux por último (Android 11+)
+printf '\n%sÚltimos encerramentos do Termux (motivo dado pelo Android):%s\n' "$N" "$Z"
+adb -s "$CON" shell dumpsys activity exit-info com.termux 2>/dev/null \
+  | grep -E "timestamp=|reason=|description=" | head -n 12 || true
+adb -s "$CON" shell settings put global development_settings_enabled 1 >/dev/null 2>&1 || true
 adb disconnect "$CON" >/dev/null 2>&1 || true
+
+printf '\n%sIMPORTANTE (Android 14 ou mais novo, inclusive o 16):%s\n' "$A" "$Z"
+printf ' Em Configurações > Opções do desenvolvedor, ative a chave\n'
+printf ' "Desativar restrições de processos filhos" (em inglês: "Disable child process restrictions").\n'
+printf ' Sem ela, o comando acima costuma ser ignorado. Depois reabra o desktop.\n'
+printf ' Também: Configurações > Apps > Termux > Bateria > "Sem restrições".\n\n'
 
 if [ "$mp" = "2147483647" ] || [ "$mon" = "false" ]; then
   ok "Pronto! O Android não deve mais matar o desktop."
