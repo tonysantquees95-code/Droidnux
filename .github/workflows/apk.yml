@@ -21,15 +21,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - id: sdk
-        uses: android-actions/setup-android@v3
       - id: gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
       - id: sdkpkgs
         name: Pacotes do Android SDK
-        run: yes | sdkmanager "platforms;android-34" "build-tools;34.0.0" > sdk.log 2>&1 || (tail -40 sdk.log; exit 1)
+        run: |
+          # O runner já traz o Android SDK (ANDROID_HOME); só garantimos a plataforma 34
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SM" ] || SM="$(command -v sdkmanager)"
+          echo "ANDROID_HOME=$ANDROID_HOME SM=$SM"
+          (yes | "$SM" --licenses; yes | "$SM" "platforms;android-34" "build-tools;34.0.0") > sdk.log 2>&1 || { tail -40 sdk.log; exit 1; }
       - id: build
         name: Compilar
         working-directory: android
@@ -55,7 +58,7 @@ jobs:
           mkdir -p /tmp/diag
           {
             echo "commit=${GITHUB_SHA}"
-            echo "java=${{ steps.java.outcome }} sdk=${{ steps.sdk.outcome }} gradle=${{ steps.gradle.outcome }}"
+            echo "java=${{ steps.java.outcome }} gradle=${{ steps.gradle.outcome }}"
             echo "sdkpkgs=${{ steps.sdkpkgs.outcome }} build=${{ steps.build.outcome }}"
           } > /tmp/diag/status.txt
           [ -f build.log ] && tail -n 120 build.log > /tmp/diag/build-tail.log || true
