@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -57,6 +58,22 @@ class MainActivity : Activity() {
         window.statusBarColor = BG
         window.navigationBarColor = BG
         montar()
+        tratarAtalho(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        tratarAtalho(intent)
+    }
+
+    /** Atalho do ícone ("Abrir o desktop"): abre direto, sem passar pelos botões. */
+    private fun tratarAtalho(i: Intent?) {
+        val recebido = i ?: return
+        if (recebido.action == "br.vetorial.droidnux.ABRIR") {
+            recebido.action = null
+            abrirDesktop()
+        }
     }
 
     override fun onResume() {
@@ -193,6 +210,18 @@ class MainActivity : Activity() {
             addView(botao("Atualizar o sistema", false) { executar("minipc-update", emptyArray(), "minipc-update") })
         })
 
+        raiz.addView(cartao(
+            5, "Se o desktop fechar sozinho",
+            "O Android encerra apps pesados em segundo plano. Para evitar: nas Opções do desenvolvedor, ative \"Desativar restrições de processos filhos\" (se existir) e deixe o Termux sem restrição de bateria.", false
+        ) {
+            addView(botao("Opções do desenvolvedor", false) {
+                abrirConfig(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+            })
+            addView(botao("Bateria (deixar o Termux sem restrição)", false) {
+                abrirConfig(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            })
+        })
+
         raiz.addView(texto("DroidNux · Vetorial Tech", 12f, TEXTO2).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(6), 0, 0)
@@ -247,6 +276,14 @@ class MainActivity : Activity() {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (e: Exception) {
             Toast.makeText(this, "Não consegui abrir o navegador.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun abrirConfig(acao: String) {
+        try {
+            startActivity(Intent(acao))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Não consegui abrir essa tela. Procure nas Configurações do Android.", Toast.LENGTH_LONG).show()
         }
     }
 

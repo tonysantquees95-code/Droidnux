@@ -54,6 +54,21 @@ case "${1:-}" in
   *) erro "Opção desconhecida: $1"; exit 1 ;;
 esac
 
+# Scripts do próprio DroidNux (correções novas chegam por aqui, sem reinstalar)
+atualizar_scripts() {
+  local base="https://raw.githubusercontent.com/tonysantquees95-code/Droidnux/main"
+  local dest="$HOME/.meu-sistema" f tmp trocou=0
+  for f in start-desktop.sh start-minipc.sh minipc-info.sh ms-ponte.sh update-system.sh; do
+    tmp="$(mktemp)"
+    if curl -fsSL --max-time 30 "$base/$f" -o "$tmp" && bash -n "$tmp" 2>/dev/null; then
+      if ! cmp -s "$tmp" "$dest/$f"; then cp -f "$tmp" "$dest/$f"; chmod +x "$dest/$f"; trocou=1; fi
+    fi
+    rm -f "$tmp"
+  done
+  if [ "$trocou" = 1 ]; then ok "Scripts do DroidNux atualizados."; else ok "Scripts do DroidNux já estavam em dia."; fi
+}
+atualizar_scripts || aviso "Não consegui atualizar os scripts do DroidNux agora."
+
 TOTAL=$((FAZ_TERMUX + FAZ_UBUNTU)); N=0
 FALHAS=0
 

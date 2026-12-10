@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="atalho_abrir_curto">Abrir desktop</string>
+    <string name="atalho_abrir_longo">Abrir o desktop Linux</string>
+</resources>

@@ -184,4 +184,6 @@ if [ "$PERFIL_GPU" = "zink" ] && [ -e /dev/kgsl-3d0 ]; then
   BINDS+=(--bind /dev/kgsl-3d0)
 fi
 proot-distro login "$DISTRO" --user "$USUARIO" --shared-tmp "${BINDS[@]}" -- \
-  env DISPLAY="$TELA" PULSE_SERVER=127.0.0.1 MS_DPI="${MS_DPI:-}" MS_GPU_PERFIL="$PERFIL_GPU" /usr/local/bin/ms-iniciar-sessao || true
+  env DISPLAY="$TELA" PULSE_SERVER=127.0.0.1 MS_DPI="${MS_DPI:-}" MS_GPU_PERFIL="$PERFIL_GPU" \
+    MOZ_DISABLE_CONTENT_SANDBOX=1 MOZ_DISABLE_GMP_SANDBOX=1 MOZ_DISABLE_RDD_SANDBOX=1 MOZ_DISABLE_SOCKET_PROCESS_SANDBOX=1 \
+    /usr/local/bin/ms-iniciar-sessao || true
