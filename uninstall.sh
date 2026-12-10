@@ -15,7 +15,14 @@ CONF="$HOME/.meu-sistema.conf"
 [ -f "$CONF" ] && . "$CONF"
 DISTRO="${DISTRO:-ubuntu}"
 SISTEMA_NOME="${SISTEMA_NOME:-DroidNux}"
-ROOTFS="$PREFIX/var/lib/proot-distro/installed-rootfs/$DISTRO"
+# Pasta do rootfs: proot-distro novo usa containers/<nome>/rootfs; o antigo, installed-rootfs/<nome>
+rootfs_dir() {
+  local base="$PREFIX/var/lib/proot-distro"
+  if [ -d "$base/containers/$DISTRO/rootfs" ]; then echo "$base/containers/$DISTRO/rootfs"
+  elif [ -d "$base/installed-rootfs/$DISTRO" ]; then echo "$base/installed-rootfs/$DISTRO"
+  else echo "$base/containers/$DISTRO/rootfs"; fi
+}
+ROOTFS="$(rootfs_dir)"
 DIR_SISTEMA="$HOME/.meu-sistema"
 
 VERMELHO=$'\033[1;31m'; VERDE=$'\033[1;32m'; AMARELO=$'\033[1;33m'
@@ -60,7 +67,7 @@ if [ -d "$ROOTFS" ]; then
   proot-distro remove "$DISTRO" >/dev/null 2>&1 || true
   # Plano B: sobras com permissão restrita
   case "$ROOTFS" in
-    "$PREFIX"/var/lib/proot-distro/installed-rootfs/?*)
+    "$PREFIX"/var/lib/proot-distro/installed-rootfs/?*|"$PREFIX"/var/lib/proot-distro/containers/?*)
       if [ -d "$ROOTFS" ]; then
         chmod -R u+rwX "$ROOTFS" 2>/dev/null || true
         rm -rf "$ROOTFS"

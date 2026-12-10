@@ -30,7 +30,14 @@ export TZ="$FUSO_HORARIO"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 DIR_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DIR_SISTEMA="$HOME/.meu-sistema"
-ROOTFS="$PREFIX/var/lib/proot-distro/installed-rootfs/$DISTRO"
+# Pasta do rootfs: proot-distro novo usa containers/<nome>/rootfs; o antigo, installed-rootfs/<nome>
+rootfs_dir() {
+  local base="$PREFIX/var/lib/proot-distro"
+  if [ -d "$base/containers/$DISTRO/rootfs" ]; then echo "$base/containers/$DISTRO/rootfs"
+  elif [ -d "$base/installed-rootfs/$DISTRO" ]; then echo "$base/installed-rootfs/$DISTRO"
+  else echo "$base/containers/$DISTRO/rootfs"; fi
+}
+ROOTFS="$(rootfs_dir)"
 LOG="$DIR_SISTEMA/install.log"
 TOTAL=5
 
@@ -173,12 +180,14 @@ else
     proot-distro remove "$DISTRO" >/dev/null 2>&1 || true
   fi
   tentar 3 proot-distro install "$DISTRO"
+  ROOTFS="$(rootfs_dir)"
   [ -f "$ROOTFS/etc/os-release" ] || fatal "A instalação do Ubuntu não terminou corretamente."
   ok "Ubuntu instalado."
 fi
 
 # ------------------------------- [4/5] --------------------------------
 etapa 4 "Configurando o Ubuntu (desktop XFCE, temas, apps, usuário)... isso demora."
+ROOTFS="$(rootfs_dir)"
 PASTA_SETUP="$ROOTFS/root/ms-install"
 mkdir -p "$PASTA_SETUP/configs"
 cp -f "$DIR_SCRIPT/setup-ubuntu.sh" "$PASTA_SETUP/setup-ubuntu.sh"

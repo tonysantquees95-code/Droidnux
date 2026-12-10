@@ -18,7 +18,14 @@ TELA=":0"
 DIR_SISTEMA="$HOME/.meu-sistema"
 PONTE="$DIR_SISTEMA/ms-ponte.sh"
 MS_GPU="${MS_GPU:-auto}"      # auto | gpu | virgl | software (vem do start-minipc.sh)
-ROOTFS="$PREFIX/var/lib/proot-distro/installed-rootfs/$DISTRO"
+# Pasta do rootfs: proot-distro novo usa containers/<nome>/rootfs; o antigo, installed-rootfs/<nome>
+rootfs_dir() {
+  local base="$PREFIX/var/lib/proot-distro"
+  if [ -d "$base/containers/$DISTRO/rootfs" ]; then echo "$base/containers/$DISTRO/rootfs"
+  elif [ -d "$base/installed-rootfs/$DISTRO" ]; then echo "$base/installed-rootfs/$DISTRO"
+  else echo "$base/containers/$DISTRO/rootfs"; fi
+}
+ROOTFS="$(rootfs_dir)"
 TMP_TERMUX="${TMPDIR:-$PREFIX/tmp}"
 
 VERMELHO=$'\033[1;31m'; VERDE=$'\033[1;32m'; AMARELO=$'\033[1;33m'
