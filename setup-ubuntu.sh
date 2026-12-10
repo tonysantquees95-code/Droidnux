@@ -717,6 +717,10 @@ EOF
   instalar_opcional gnome-themes-extra dmz-cursor-theme gvfs mint-themes mint-y-icons
   # Aceleração gráfica (Turnip/Zink), diagnóstico e área de transferência
   instalar_opcional libgl1-mesa-dri mesa-vulkan-drivers vulkan-tools mesa-utils x11-utils autocutsel
+  # Traduções: no Ubuntu as traduções ficam nos pacotes de idioma (sem eles o desktop fica em inglês)
+  if [ "${IDIOMA%%_*}" = "pt" ]; then
+    instalar_opcional language-pack-pt language-pack-pt-base language-pack-gnome-pt language-pack-gnome-pt-base firefox-locale-pt
+  fi
   ok "Desktop instalado."
 
   # ---------------------------- [4/6] ---------------------------------
