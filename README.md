@@ -47,6 +47,19 @@ O instalador é **idempotente**: pode rodar de novo sem quebrar nada. Para reapl
 
 Seus arquivos do celular aparecem em `~/Armazenamento` dentro do Ubuntu.
 
+## Novidades da fase 2
+
+- **Aceleração gráfica automática:** em GPUs Adreno o desktop usa Zink + Turnip; se o teste falhar, tenta VirGL e por fim software. Opções: `minipc --gpu`, `minipc --virgl`, `minipc --software`.
+- **Sandbox corrigido sozinho:** o comando `fix-apps` (e um hook do apt) coloca `--no-sandbox` em Chromium, Chrome, Brave, VS Code e apps Electron depois de cada instalação.
+- **Android ↔ Linux:** `android-open <arquivo|link>` abre no app do Android; botão direito no Thunar > "Abrir no Android"; área de transferência sincronizada; favoritos do celular (Downloads, Documentos, Imagens) na barra lateral do Thunar.
+- **Diagnóstico:** `minipc-info` mostra arquitetura, RAM, modo gráfico, resolução do X11 e áudio.
+
+## VibeMusic Hub
+
+O hub de música (Spotify, Deezer e outros) é instalado automaticamente em `/opt/vibemusic-hub`, a partir do código-fonte, com atalho no menu (Áudio e Vídeo) e o comando `vibemusic-hub`. Para pular: `INSTALAR_VIBEMUSIC=0 bash install.sh`. Para usar outro repositório: `VIBEMUSIC_REPO=<url>`. Rodar o `install.sh` de novo atualiza o hub.
+
+Observação: o áudio protegido (Widevine) pode não funcionar em ARM64, porque a Google não distribui o Widevine para Linux ARM64 pelo componente padrão.
+
 ## O que vem instalado
 
 - **XFCE** leve, tema escuro, ícones Papirus, painel inferior estilo Mint, sem compositor (mais fluido sem GPU).

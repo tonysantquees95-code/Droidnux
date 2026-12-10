@@ -15,6 +15,9 @@ SISTEMA_NOME="${SISTEMA_NOME:-DroidNux}"
 USUARIO="${USUARIO:-user}"
 DISTRO="${DISTRO:-ubuntu}"
 TELA=":0"
+DIR_SISTEMA="$HOME/.meu-sistema"
+PONTE="$DIR_SISTEMA/ms-ponte.sh"
+MS_GPU="${MS_GPU:-auto}"      # auto | gpu | virgl | software (vem do start-minipc.sh)
 ROOTFS="$PREFIX/var/lib/proot-distro/installed-rootfs/$DISTRO"
 TMP_TERMUX="${TMPDIR:-$PREFIX/tmp}"
 
@@ -38,8 +41,10 @@ EOF
 parar_tudo() {
   pkill -f 'proot.*xfce' 2>/dev/null || true
   pkill -f 'com.termux.x11.CmdEntryPoint' 2>/dev/null || true
+  pkill -f 'virgl_test_server' 2>/dev/null || true
+  [ -f "$PONTE" ] && bash "$PONTE" --parar 2>/dev/null || true
   pulseaudio --kill 2>/dev/null || true
-  rm -f "$TMP_TERMUX/.X11-unix/X0" "$TMP_TERMUX/.X0-lock" 2>/dev/null || true
+  rm -f "$TMP_TERMUX/.X11-unix/X0" "$TMP_TERMUX/.X0-lock" "$TMP_TERMUX/ms-gpu-ativo" "$TMP_TERMUX/.virgl_test" 2>/dev/null || true
 }
 
 case "${1:-}" in
@@ -94,6 +99,34 @@ else
   aviso "PulseAudio não iniciou — o desktop abre, mas sem som."
 fi
 
+# ---- Perfil gráfico: Adreno -> Zink/Turnip; outras GPUs -> software (seguro) ----
+eh_adreno() {
+  [ -e /dev/kgsl-3d0 ] && return 0
+  getprop ro.hardware.vulkan 2>/dev/null | grep -qi adreno && return 0
+  getprop ro.hardware.egl 2>/dev/null | grep -qi adreno && return 0
+  return 1
+}
+PERFIL_GPU="software"
+case "$MS_GPU" in
+  software) ;;
+  gpu)    PERFIL_GPU="zink"
+          eh_adreno || aviso "Esta GPU não parece Adreno: o Zink/Turnip provavelmente não vai funcionar (há fallback automático)." ;;
+  virgl)  PERFIL_GPU="virgl" ;;
+  *)      if eh_adreno; then PERFIL_GPU="zink"; fi ;;
+esac
+if [ "$PERFIL_GPU" != "software" ] && command -v virgl_test_server_android >/dev/null 2>&1; then
+  # Servidor VirGL: perfil "virgl" e também o plano B do Zink
+  virgl_test_server_android >/dev/null 2>&1 &
+fi
+if [ "$PERFIL_GPU" = "virgl" ] && ! command -v virgl_test_server_android >/dev/null 2>&1; then
+  aviso "virglrenderer-android não instalado: usando software."
+  PERFIL_GPU="software"
+fi
+info "Perfil gráfico pedido: $PERFIL_GPU"
+
+# Ponte Android <-> Linux (android-open)
+[ -f "$PONTE" ] && bash "$PONTE" || true
+
 # ------------------------------- [3/4] --------------------------------
 etapa 3 "Iniciando o Termux:X11..."
 termux-x11 "$TELA" -ac >/dev/null 2>&1 &
@@ -124,6 +157,8 @@ if command -v termux-x11-preference >/dev/null 2>&1; then
 else
   [ -n "${MS_RESOLUCAO:-}" ] && aviso "Defina a resolução $MS_RESOLUCAO nas preferências do app Termux:X11."
 fi
+# Sincroniza a área de transferência com o Android (se esta versão do app tiver a opção)
+command -v termux-x11-preference >/dev/null 2>&1 && termux-x11-preference "clipboardEnable=true" >/dev/null 2>&1 || true
 
 # ------------------------------- [4/4] --------------------------------
 etapa 4 "Iniciando a sessão XFCE como '$USUARIO'..."
@@ -137,5 +172,9 @@ else
 fi
 
 info "O desktop aparece no app Termux:X11. Para sair: feche a sessão pelo menu ou use 'meu-desktop --parar'."
+# GPU: expõe o dispositivo da Adreno ao Ubuntu quando o perfil usa Zink/Turnip
+if [ "$PERFIL_GPU" = "zink" ] && [ -e /dev/kgsl-3d0 ]; then
+  BINDS+=(--bind /dev/kgsl-3d0)
+fi
 proot-distro login "$DISTRO" --user "$USUARIO" --shared-tmp "${BINDS[@]}" -- \
-  env DISPLAY="$TELA" PULSE_SERVER=127.0.0.1 MS_DPI="${MS_DPI:-}" /usr/local/bin/ms-iniciar-sessao || true
+  env DISPLAY="$TELA" PULSE_SERVER=127.0.0.1 MS_DPI="${MS_DPI:-}" MS_GPU_PERFIL="$PERFIL_GPU" /usr/local/bin/ms-iniciar-sessao || true

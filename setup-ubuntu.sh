@@ -18,6 +18,11 @@ IDIOMA="${IDIOMA:-pt_BR.UTF-8}"
 DPI="${DPI:-120}"
 PACOTES_EXTRAS="${PACOTES_EXTRAS:-git python3 python3-pip python3-venv nodejs npm neovim firefox}"
 FORCAR_CONFIG="${FORCAR_CONFIG:-0}"
+# --- VibeMusic Hub (hub de música: Spotify, Deezer e outros) ---
+INSTALAR_VIBEMUSIC="${INSTALAR_VIBEMUSIC:-1}"   # 0 = não instalar
+VIBEMUSIC_REPO="${VIBEMUSIC_REPO:-https://github.com/tonysantquees95-code/vibemusic-hub.git}"
+VIBEMUSIC_REF="${VIBEMUSIC_REF:-main}"          # branch ou tag (ex.: v0.1.2)
+VIBEMUSIC_DIR="${VIBEMUSIC_DIR:-/opt/vibemusic-hub}"
 TOTAL=6
 DIR_SETUP="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -400,14 +405,154 @@ X-GNOME-Autostart-enabled=true
 EOF
 }
 
+# Integração Android <-> Linux: favoritos do Thunar, ação "Abrir no Android" e
+# atalhos para tel:/geo:. Roda sempre (idempotente): não mexe no que o usuário criou.
+gerar_integracao() {   # gerar_integracao <diretório-home>
+  local H="$1" linha B
+  B="$H/.config/gtk-3.0/bookmarks"
+  mkdir -p "$H/.config/gtk-3.0" "$H/.config/Thunar" "$H/.local/share/applications" "$H/Armazenamento"
+  touch "$B"
+  for linha in \
+    "file://$H/Armazenamento Armazenamento (celular)" \
+    "file://$H/Armazenamento/Download Downloads (celular)" \
+    "file://$H/Armazenamento/Documents Documentos (celular)" \
+    "file://$H/Armazenamento/Pictures Imagens (celular)"; do
+    grep -qxF "$linha" "$B" || echo "$linha" >> "$B"
+  done
+  # a linha antiga (só "Armazenamento") fica redundante
+  sed -i "\#^file://$H/Armazenamento Armazenamento\$#d" "$B"
+
+  # Thunar: botão direito > "Abrir no Android"
+  local UCA="$H/.config/Thunar/uca.xml"
+  local ACAO='<action><icon>phone</icon><name>Abrir no Android</name><unique-id>droidnux-abrir-android</unique-id><command>android-open %F</command><description>Abre no app do Android</description><patterns>*</patterns><directories/><audio-files/><image-files/><other-files/><text-files/><video-files/></action>'
+  if [ ! -f "$UCA" ]; then
+    printf '<?xml version="1.0" encoding="UTF-8"?>\n<actions>\n%s\n</actions>\n' "$ACAO" > "$UCA"
+  elif ! grep -q 'droidnux-abrir-android' "$UCA"; then
+    sed -i "s#</actions>#$ACAO\n</actions>#" "$UCA"
+  fi
+
+  # tel:, geo: e market: abrem no Android
+  cat > "$H/.local/share/applications/android-open.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Abrir no Android
+Exec=android-open %u
+NoDisplay=true
+MimeType=x-scheme-handler/tel;x-scheme-handler/geo;x-scheme-handler/market;
+EOF
+  local mime
+  for mime in x-scheme-handler/tel x-scheme-handler/geo x-scheme-handler/market; do
+    su - "$USUARIO" -c "xdg-mime default android-open.desktop $mime" >/dev/null 2>&1 || true
+  done
+}
+
+# fix-apps: --no-sandbox automático para Chromium/Electron + hook do apt
+gerar_fix_apps() {
+  install -m 0755 "$DIR_SETUP/fix-apps.sh" /usr/local/bin/fix-apps
+  install -m 0755 "$DIR_SETUP/android-open.sh" /usr/local/bin/android-open
+  cat > /etc/apt/apt.conf.d/99fix-sandbox <<'EOF'
+// DroidNux: depois de cada instalação/atualização, reaplica --no-sandbox nos atalhos
+DPkg::Post-Invoke { "[ -x /usr/local/bin/fix-apps ] && /usr/local/bin/fix-apps --silencioso >/dev/null 2>&1 || true"; };
+EOF
+  /usr/local/bin/fix-apps --silencioso || true
+}
+
+# VibeMusic Hub: Electron da castlabs (com Widevine) em /opt/vibemusic-hub.
+# Os instaladores publicados no GitHub são só amd64; aqui compilamos do código-fonte,
+# o que funciona também em ARM64 (celular). Nunca aborta o setup: só avisa.
+instalar_vibemusic() {
+  if [ "$INSTALAR_VIBEMUSIC" != "1" ]; then
+    info "VibeMusic Hub desativado (INSTALAR_VIBEMUSIC=0)."
+    return 0
+  fi
+  local arq bin ev
+  arq="$(dpkg --print-architecture)"
+  bin="$VIBEMUSIC_DIR/node_modules/electron/dist/electron"
+  info "Instalando o VibeMusic Hub ($arq)..."
+
+  # 1) Codecs de áudio e dependências gráficas/mídia (nomes t64 do Ubuntu 24.04 quando existirem)
+  atualizar_indices
+  local t64_dep
+  t64_dep() { if apt-cache show "${1}t64" >/dev/null 2>&1; then echo "${1}t64"; else echo "$1"; fi; }
+  instalar_opcional ffmpeg libnss3 "$(t64_dep libasound2)" "$(t64_dep libatk-bridge2.0-0)" \
+    "$(t64_dep libgtk-3-0)" libgbm1 libxss1 libnotify4 libxkbcommon0 xdg-utils git ca-certificates
+  command -v npm >/dev/null 2>&1 || instalar nodejs npm \
+    || { aviso "Node.js/npm indisponível — VibeMusic Hub não instalado."; return 0; }
+
+  # 2) Código em /opt/vibemusic-hub (clona na 1ª vez; depois só atualiza)
+  mkdir -p "$(dirname "$VIBEMUSIC_DIR")"
+  if [ -d "$VIBEMUSIC_DIR/.git" ]; then
+    git -C "$VIBEMUSIC_DIR" fetch -q --depth 1 origin "$VIBEMUSIC_REF" \
+      && git -C "$VIBEMUSIC_DIR" reset -q --hard FETCH_HEAD \
+      || aviso "Não consegui atualizar o VibeMusic Hub — mantendo a versão atual."
+  else
+    if [ -e "$VIBEMUSIC_DIR" ]; then mv "$VIBEMUSIC_DIR" "$VIBEMUSIC_DIR.antigo.$(date +%s)"; fi
+    tentar 3 git clone -q --depth 1 --branch "$VIBEMUSIC_REF" "$VIBEMUSIC_REPO" "$VIBEMUSIC_DIR" \
+      || { aviso "Não consegui baixar $VIBEMUSIC_REPO — VibeMusic Hub não instalado."; return 0; }
+  fi
+  if [ ! -x "$bin" ] || [ "$VIBEMUSIC_DIR/package.json" -nt "$bin" ]; then
+    info "Baixando o Electron (castlabs) e as dependências — pode demorar..."
+    ( cd "$VIBEMUSIC_DIR" \
+      && tentar 2 npm install --no-audit --no-fund \
+      && node node_modules/electron/install.js ) \
+      || { aviso "Falha no npm install do VibeMusic Hub. Tente depois: cd $VIBEMUSIC_DIR && npm install"; return 0; }
+  fi
+
+  # 3) O engine precisa ser a build com Widevine (castlabs), senão Spotify/Deezer não tocam
+  ev="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$VIBEMUSIC_DIR/node_modules/electron/package.json" 2>/dev/null | head -n1)"
+  case "$ev" in
+    *wvcus*) ok "Engine com suporte a Widevine (castlabs $ev)." ;;
+    *)       aviso "O Electron instalado (${ev:-?}) não é a build da castlabs: áudio protegido (DRM) não vai tocar." ;;
+  esac
+  if [ "$arq" = "arm64" ]; then
+    aviso "ARM64: a Google não distribui o Widevine para Linux ARM64 pelo componente padrão. Se o Spotify não tocar, é essa a causa (veja Ajustes > Áudio protegido no app)."
+  fi
+
+  # Permissões de leitura/execução para qualquer usuário
+  chown -R root:root "$VIBEMUSIC_DIR" 2>/dev/null || true
+  chmod -R a+rX "$VIBEMUSIC_DIR"
+  chmod a+rx "$bin" 2>/dev/null || true
+  if ! env PULSE_SERVER=127.0.0.1 "$bin" --no-sandbox --version >/dev/null 2>&1; then
+    aviso "O Electron não abriu no teste (faltam bibliotecas?). Veja: ldd $bin | grep 'not found'"
+  fi
+
+  # Comando de terminal
+  cat > /usr/local/bin/vibemusic-hub <<EOF
+#!/bin/bash
+# VibeMusic Hub no proot: sem sandbox, sem /dev/shm, áudio pelo PulseAudio do Termux
+export PULSE_SERVER=127.0.0.1
+exec "$bin" --no-sandbox --disable-dev-shm-usage --ozone-platform=x11 "$VIBEMUSIC_DIR" "\$@"
+EOF
+  chmod 0755 /usr/local/bin/vibemusic-hub
+
+  # 4) Atalho no menu (categoria AudioVideo), já com --no-sandbox e PULSE_SERVER
+  cat > /usr/share/applications/vibemusic-hub.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Name=VibeMusic Hub
+Comment=Deezer, Spotify e outros streamings em um só app
+Exec=env PULSE_SERVER=127.0.0.1 /usr/local/bin/vibemusic-hub --no-sandbox %U
+Icon=$VIBEMUSIC_DIR/build/icon.png
+Terminal=false
+Categories=AudioVideo;Audio;Player;Music;
+StartupWMClass=vibemusic-hub
+EOF
+  chmod 0644 /usr/share/applications/vibemusic-hub.desktop
+  command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database /usr/share/applications 2>/dev/null || true
+  ok "VibeMusic Hub instalado em $VIBEMUSIC_DIR (comando: vibemusic-hub)."
+}
+
 # Arquivos de sistema (sempre regravados: são nossos)
 gerar_sistema() {
   cat > /etc/profile.d/meu-sistema.sh <<EOF
 # Variáveis para rodar apps gráficos dentro do proot (sem GPU / sem sandbox)
 export LANG=$IDIOMA
 export LC_ALL=$IDIOMA
-export LIBGL_ALWAYS_SOFTWARE=1
-export GALLIUM_DRIVER=llvmpipe
+# Sem perfil de GPU definido pela sessão, usa renderização por software
+if [ -z "\${MS_GPU_ATIVO:-}" ]; then
+  export LIBGL_ALWAYS_SOFTWARE=1
+  export GALLIUM_DRIVER=llvmpipe
+fi
 export MOZ_FAKE_NO_SANDBOX=1
 export MOZ_DISABLE_CONTENT_SANDBOX=1
 export MOZ_DISABLE_RDD_SANDBOX=1
@@ -443,6 +588,51 @@ if [ -n "${MS_DPI:-}" ] && [ "${MS_DPI}" -gt 0 ] 2>/dev/null; then
     sed -i -E "s#(name=\"icon-size\" type=\"uint\" value=\")[0-9]+#\1$((MS_DPI * 28 / 120))#" "$XC/xfce4-panel.xml"
   fi
   echo "Xft.dpi: $MS_DPI" > "$HOME/.Xresources"
+fi
+
+# --- Aceleração gráfica. O start-desktop.sh (Termux) escolhe o perfil em MS_GPU_PERFIL:
+#     zink (Turnip/Adreno) | virgl | software. Testamos com glxinfo e, se falhar,
+#     caímos para VirGL (se o servidor existir) e por fim para software.
+ms_aplicar_perfil() {
+  unset MESA_LOADER_DRIVER_OVERRIDE TU_DEBUG LIBGL_ALWAYS_SOFTWARE MESA_GL_VERSION_OVERRIDE
+  case "$1" in
+    zink)  export MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink TU_DEBUG=noconform ;;
+    virgl) export GALLIUM_DRIVER=virpipe MESA_GL_VERSION_OVERRIDE=4.0 ;;
+    *)     export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe ;;
+  esac
+}
+ms_renderer() { timeout 25 glxinfo -B 2>/dev/null | sed -n 's/^OpenGL renderer string: *//p' | head -n1; }
+ms_gpu_ok() {
+  local r; r="$(ms_renderer)"
+  [ -n "$r" ] && ! printf '%s' "$r" | grep -qiE 'llvmpipe|softpipe|software'
+}
+MS_PEDIDO="${MS_GPU_PERFIL:-software}"; MS_ATIVO=software; MS_NOTA=""
+if [ "$MS_PEDIDO" != software ] && command -v glxinfo >/dev/null 2>&1; then
+  ms_aplicar_perfil "$MS_PEDIDO"
+  if ms_gpu_ok; then
+    MS_ATIVO="$MS_PEDIDO"
+  else
+    MS_NOTA="o perfil $MS_PEDIDO não passou no teste"
+    if [ "$MS_PEDIDO" = zink ] && [ -S /tmp/.virgl_test ]; then
+      ms_aplicar_perfil virgl
+      ms_gpu_ok && MS_ATIVO=virgl
+    fi
+  fi
+fi
+ms_aplicar_perfil "$MS_ATIVO"
+export MS_GPU_ATIVO="$MS_ATIVO"
+{
+  echo "pedido=$MS_PEDIDO"
+  echo "ativo=$MS_ATIVO"
+  echo "renderer=$(ms_renderer)"
+  [ -n "$MS_NOTA" ] && echo "nota=$MS_NOTA"
+} > /tmp/ms-gpu-ativo 2>/dev/null || true
+
+# --- Área de transferência: sincroniza CLIPBOARD <-> PRIMARY. O Termux:X11 leva o
+#     CLIPBOARD do X para o teclado/área de transferência do Android e vice-versa.
+if command -v autocutsel >/dev/null 2>&1 && ! pgrep -u "$(id -u)" autocutsel >/dev/null 2>&1; then
+  autocutsel -fork
+  autocutsel -selection PRIMARY -fork
 fi
 
 [ -f /etc/profile.d/meu-sistema.sh ] && . /etc/profile.d/meu-sistema.sh
@@ -525,6 +715,8 @@ EOF
     fonts-firacode papirus-icon-theme arc-theme gtk2-engines-murrine \
     adwaita-icon-theme
   instalar_opcional gnome-themes-extra dmz-cursor-theme gvfs mint-themes mint-y-icons
+  # Aceleração gráfica (Turnip/Zink), diagnóstico e área de transferência
+  instalar_opcional libgl1-mesa-dri mesa-vulkan-drivers vulkan-tools mesa-utils x11-utils autocutsel
   ok "Desktop instalado."
 
   # ---------------------------- [4/6] ---------------------------------
@@ -567,6 +759,7 @@ EOF
     fi
   done
   ok "Aplicativos prontos."
+  instalar_vibemusic
 
   # ---------------------------- [5/6] ---------------------------------
   etapa 5 "Aplicando visual estilo Linux Mint e atalhos..."
@@ -584,6 +777,10 @@ EOF
     touch "$marca"
     ok "Visual aplicado (DPI $DPI)."
   fi
+
+  gerar_integracao "$home_user"
+  gerar_fix_apps
+  ok "Integração com o Android e correção de sandbox prontas."
 
   # bashrc personalizado (aliases, prompt, variáveis)
   install -m 0644 "$DIR_SETUP/configs/bashrc-custom" "$home_user/.bashrc-custom"

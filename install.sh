@@ -18,6 +18,8 @@ DISTRO="${DISTRO:-ubuntu}"                   # alias do proot-distro
 DPI="${DPI:-120}"                            # 96 = pequeno | 120 = bom p/ celular | 144 = grande
 PACOTES_EXTRAS="${PACOTES_EXTRAS:-git python3 python3-pip python3-venv nodejs npm neovim firefox}"
 BAIXAR_APK_X11="${BAIXAR_APK_X11:-1}"        # 1 = baixa o app Termux:X11 se não estiver instalado
+INSTALAR_VIBEMUSIC="${INSTALAR_VIBEMUSIC:-1}"  # 0 = não instalar o VibeMusic Hub
+VIBEMUSIC_REPO="${VIBEMUSIC_REPO:-https://github.com/tonysantquees95-code/vibemusic-hub.git}"
 FORCAR_CONFIG="${FORCAR_CONFIG:-0}"          # 1 = reaplica visual/configs do XFCE (sobrescreve ajustes seus)
 # ---------------------------------------------------------------------
 
@@ -133,6 +135,15 @@ instalar_termux x11-repo
 tentar 3 pkg update -y
 instalar_termux proot-distro termux-x11-nightly pulseaudio curl wget tar
 
+# Aceleração gráfica (Zink/Turnip + VirGL). Opcionais: se algum nome de pacote não
+# existir no seu repositório, o desktop continua funcionando por software.
+for p in mesa-zink virglrenderer-android vulkan-loader-android mesa-vulkan-icd-freedreno; do
+  if ! dpkg -s "$p" >/dev/null 2>&1; then
+    tentar 2 pkg install -y -o Dpkg::Options::=--force-confold "$p" \
+      || aviso "Pacote opcional '$p' indisponível — seguindo (modo software continua valendo)."
+  fi
+done
+
 if [ ! -d "$HOME/storage/shared" ]; then
   info "Pedindo permissão de armazenamento (aceite o aviso na tela do Android)..."
   termux-setup-storage >/dev/null 2>&1 || true
@@ -172,7 +183,9 @@ PASTA_SETUP="$ROOTFS/root/ms-install"
 mkdir -p "$PASTA_SETUP/configs"
 cp -f "$DIR_SCRIPT/setup-ubuntu.sh" "$PASTA_SETUP/setup-ubuntu.sh"
 cp -f "$DIR_SCRIPT/configs/bashrc-custom" "$PASTA_SETUP/configs/bashrc-custom"
-chmod +x "$PASTA_SETUP/setup-ubuntu.sh"
+cp -f "$DIR_SCRIPT/fix-apps.sh"     "$PASTA_SETUP/fix-apps.sh"
+cp -f "$DIR_SCRIPT/android-open.sh" "$PASTA_SETUP/android-open.sh"
+chmod +x "$PASTA_SETUP/setup-ubuntu.sh" "$PASTA_SETUP/fix-apps.sh" "$PASTA_SETUP/android-open.sh"
 
 if ! proot-distro login "$DISTRO" --shared-tmp -- env \
       DEBIAN_FRONTEND=noninteractive \
@@ -184,6 +197,8 @@ if ! proot-distro login "$DISTRO" --shared-tmp -- env \
       DPI="$DPI" \
       PACOTES_EXTRAS="$PACOTES_EXTRAS" \
       FORCAR_CONFIG="$FORCAR_CONFIG" \
+      INSTALAR_VIBEMUSIC="$INSTALAR_VIBEMUSIC" \
+      VIBEMUSIC_REPO="$VIBEMUSIC_REPO" \
       bash /root/ms-install/setup-ubuntu.sh 2>&1 | tee -a "$LOG"; then
   fatal "O setup interno falhou. Veja o log: $LOG — depois rode ./install.sh de novo."
 fi
@@ -194,6 +209,8 @@ etapa 5 "Criando atalhos..."
 cp -f "$DIR_SCRIPT/start-desktop.sh" "$DIR_SISTEMA/start-desktop.sh"
 cp -f "$DIR_SCRIPT/start-minipc.sh"  "$DIR_SISTEMA/start-minipc.sh"
 cp -f "$DIR_SCRIPT/update-system.sh" "$DIR_SISTEMA/update-system.sh"
+cp -f "$DIR_SCRIPT/ms-ponte.sh"      "$DIR_SISTEMA/ms-ponte.sh"
+cp -f "$DIR_SCRIPT/minipc-info.sh"   "$DIR_SISTEMA/minipc-info.sh"
 if [ -f "$DIR_SCRIPT/uninstall.sh" ]; then
   cp -f "$DIR_SCRIPT/uninstall.sh" "$DIR_SISTEMA/uninstall.sh"
 fi
@@ -228,12 +245,24 @@ cat > "$PREFIX/bin/minipc" <<EOF
 #!$PREFIX/bin/bash
 exec bash "$DIR_SISTEMA/start-minipc.sh" "\$@"
 EOF
+cat > "$PREFIX/bin/minipc-info" <<EOF
+#!$PREFIX/bin/bash
+exec bash "$DIR_SISTEMA/minipc-info.sh" "\$@"
+EOF
 cat > "$PREFIX/bin/minipc-update" <<EOF
 #!$PREFIX/bin/bash
 exec bash "$DIR_SISTEMA/update-system.sh" "\$@"
 EOF
 chmod +x "$PREFIX/bin/meu-desktop" "$PREFIX/bin/meu-desktop-shell" "$PREFIX/bin/meu-desktop-remover" \
-         "$PREFIX/bin/minipc" "$PREFIX/bin/minipc-update"
+         "$PREFIX/bin/minipc" "$PREFIX/bin/minipc-update" "$PREFIX/bin/minipc-info"
+
+# Libera o app DroidNux (e outros apps) a abrir comandos no Termux (RUN_COMMAND)
+mkdir -p "$HOME/.termux"
+if ! grep -qs '^allow-external-apps *= *true' "$HOME/.termux/termux.properties"; then
+  sed -i '/^#\? *allow-external-apps/d' "$HOME/.termux/termux.properties" 2>/dev/null || true
+  echo "allow-external-apps = true" >> "$HOME/.termux/termux.properties"
+  command -v termux-reload-settings >/dev/null 2>&1 && termux-reload-settings || true
+fi
 
 # Atalho para o Termux:Widget (opcional)
 mkdir -p "$HOME/.shortcuts"
@@ -251,6 +280,9 @@ cat <<EOF
 
   Iniciar (menu de modos):     ${NEGRITO}minipc${RESET}
   Modo celular / monitor:      ${NEGRITO}minipc --mobile${RESET}  |  ${NEGRITO}minipc --monitor${RESET}
+  Aceleração gráfica:          ${NEGRITO}minipc --gpu${RESET}  |  ${NEGRITO}minipc --software${RESET}
+  Diagnóstico rápido:          ${NEGRITO}minipc-info${RESET}
+  Abrir arquivo/link no Android (dentro do Linux): ${NEGRITO}android-open <arquivo|url>${RESET}
   Atualizar tudo:              ${NEGRITO}minipc-update${RESET}
   Terminal do Ubuntu:          ${NEGRITO}meu-desktop-shell${RESET}
   Parar tudo:                  ${NEGRITO}minipc --parar${RESET}

@@ -9,11 +9,18 @@
 #    minipc --monitor       Mini PC: 1920x1080, DPI 96 (TV / monitor HDMI)
 #    minipc --dpi 140       DPI personalizado (resolução nativa)
 #    minipc --parar         encerra tudo
+#
+#  Aceleração gráfica (combina com qualquer modo acima):
+#    --gpu        força Zink/Turnip (GPUs Adreno)
+#    --virgl      força VirGL (experimental, outras GPUs)
+#    --software   renderização por CPU (sempre funciona)
+#    (sem opção)  automático: Adreno -> GPU; outras -> software
 # =====================================================================
 set -Eeuo pipefail
 
 DIR_SISTEMA="$HOME/.meu-sistema"
 ARQ_MODO="$DIR_SISTEMA/ultimo-modo"
+ARQ_GPU="$DIR_SISTEMA/ultimo-gpu"
 START="$DIR_SISTEMA/start-desktop.sh"
 # Se rodado direto da pasta do projeto (antes de instalar)
 [ -f "$START" ] || START="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/start-desktop.sh"
@@ -21,12 +28,13 @@ START="$DIR_SISTEMA/start-desktop.sh"
 NEGRITO=$'\033[1m'; CIANO=$'\033[1;36m'; VERDE=$'\033[1;32m'
 AMARELO=$'\033[1;33m'; VERMELHO=$'\033[1;31m'; RESET=$'\033[0m'
 
-ajuda() { sed -n '3,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,2\}//'; }
+ajuda() { sed -n '3,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,2\}//'; }
 
 [ -f "$START" ] || { printf '%s[ ✘ ]%s start-desktop.sh não encontrado. Rode o install.sh.\n' "$VERMELHO" "$RESET" >&2; exit 1; }
 
 MODO=""
 DPI_CUSTOM=""
+GPU=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --mobile|--celular)            MODO="mobile" ;;
@@ -36,6 +44,10 @@ while [ $# -gt 0 ]; do
       shift
       [ "${1:-}" -gt 0 ] 2>/dev/null || { printf '%s[ ✘ ]%s Use: minipc --dpi <número>\n' "$VERMELHO" "$RESET" >&2; exit 1; }
       MODO="custom"; DPI_CUSTOM="$1" ;;
+    --gpu)       GPU="gpu" ;;
+    --virgl)     GPU="virgl" ;;
+    --software)  GPU="software" ;;
+    --gpu-auto)  GPU="auto" ;;
     --parar|--stop) exec bash "$START" --parar ;;
     -h|--ajuda|--help) ajuda; exit 0 ;;
     *) printf '%s[ ✘ ]%s Opção desconhecida: %s\n' "$VERMELHO" "$RESET" "$1" >&2; ajuda; exit 1 ;;
@@ -82,6 +94,16 @@ esac
 mkdir -p "$DIR_SISTEMA"
 echo "$MODO" > "$ARQ_MODO"
 
-printf '%s[ i ]%s Modo: %s%s%s | DPI %s | Resolução: %s\n' "$CIANO" "$RESET" "$VERDE" "$MODO" "$RESET" \
-  "$MS_DPI" "${MS_RESOLUCAO:-nativa}"
+# Perfil gráfico: o escolhido agora vale e fica salvo; sem opção, usa o último (padrão: auto)
+if [ -z "$GPU" ]; then
+  GPU="auto"
+  [ -f "$ARQ_GPU" ] && GPU="$(head -n1 "$ARQ_GPU" 2>/dev/null || echo auto)"
+else
+  echo "$GPU" > "$ARQ_GPU"
+fi
+case "$GPU" in auto|gpu|virgl|software) ;; *) GPU="auto" ;; esac
+export MS_GPU="$GPU"
+
+printf '%s[ i ]%s Modo: %s%s%s | DPI %s | Resolução: %s | Gráfico: %s\n' "$CIANO" "$RESET" "$VERDE" "$MODO" "$RESET" \
+  "$MS_DPI" "${MS_RESOLUCAO:-nativa}" "$MS_GPU"
 exec bash "$START"
