@@ -1,0 +1,46 @@
+name: APK do DroidNux
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Compilar
+        run: gradle --no-daemon assembleDebug
+      - name: Preparar o APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk ../DroidNux.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DroidNux-apk
+          path: DroidNux.apk
+      - name: Publicar nas versões do GitHub (apk-latest)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete apk-latest --yes --cleanup-tag || true
+          gh release create apk-latest DroidNux.apk --prerelease \
+            --title "DroidNux (app Android) #${{ github.run_number }}" \
+            --notes "APK do instalador DroidNux, gerado do commit ${GITHUB_SHA::7}."
