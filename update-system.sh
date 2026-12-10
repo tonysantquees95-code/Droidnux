@@ -58,13 +58,17 @@ esac
 atualizar_scripts() {
   local base="https://raw.githubusercontent.com/tonysantquees95-code/Droidnux/main"
   local dest="$HOME/.meu-sistema" f tmp trocou=0
-  for f in start-desktop.sh start-minipc.sh minipc-info.sh ms-ponte.sh update-system.sh; do
+  for f in start-desktop.sh start-minipc.sh minipc-info.sh ms-ponte.sh update-system.sh corrigir-quedas.sh; do
     tmp="$(mktemp)"
     if curl -fsSL --max-time 30 "$base/$f" -o "$tmp" && bash -n "$tmp" 2>/dev/null; then
       if ! cmp -s "$tmp" "$dest/$f"; then cp -f "$tmp" "$dest/$f"; chmod +x "$dest/$f"; trocou=1; fi
     fi
     rm -f "$tmp"
   done
+  if [ ! -x "$PREFIX/bin/minipc-corrigir" ] && [ -f "$dest/corrigir-quedas.sh" ]; then
+    printf '#!%s/bin/bash\nexec bash "%s/corrigir-quedas.sh" "$@"\n' "$PREFIX" "$dest" > "$PREFIX/bin/minipc-corrigir"
+    chmod +x "$PREFIX/bin/minipc-corrigir"
+  fi
   if [ "$trocou" = 1 ]; then ok "Scripts do DroidNux atualizados."; else ok "Scripts do DroidNux já estavam em dia."; fi
 }
 atualizar_scripts || aviso "Não consegui atualizar os scripts do DroidNux agora."

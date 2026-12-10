@@ -220,6 +220,7 @@ cp -f "$DIR_SCRIPT/start-minipc.sh"  "$DIR_SISTEMA/start-minipc.sh"
 cp -f "$DIR_SCRIPT/update-system.sh" "$DIR_SISTEMA/update-system.sh"
 cp -f "$DIR_SCRIPT/ms-ponte.sh"      "$DIR_SISTEMA/ms-ponte.sh"
 cp -f "$DIR_SCRIPT/minipc-info.sh"   "$DIR_SISTEMA/minipc-info.sh"
+[ -f "$DIR_SCRIPT/corrigir-quedas.sh" ] && cp -f "$DIR_SCRIPT/corrigir-quedas.sh" "$DIR_SISTEMA/corrigir-quedas.sh"
 if [ -f "$DIR_SCRIPT/uninstall.sh" ]; then
   cp -f "$DIR_SCRIPT/uninstall.sh" "$DIR_SISTEMA/uninstall.sh"
 fi
@@ -258,12 +259,16 @@ cat > "$PREFIX/bin/minipc-info" <<EOF
 #!$PREFIX/bin/bash
 exec bash "$DIR_SISTEMA/minipc-info.sh" "\$@"
 EOF
+cat > "$PREFIX/bin/minipc-corrigir" <<EOF
+#!$PREFIX/bin/bash
+exec bash "$DIR_SISTEMA/corrigir-quedas.sh" "\$@"
+EOF
 cat > "$PREFIX/bin/minipc-update" <<EOF
 #!$PREFIX/bin/bash
 exec bash "$DIR_SISTEMA/update-system.sh" "\$@"
 EOF
 chmod +x "$PREFIX/bin/meu-desktop" "$PREFIX/bin/meu-desktop-shell" "$PREFIX/bin/meu-desktop-remover" \
-         "$PREFIX/bin/minipc" "$PREFIX/bin/minipc-update" "$PREFIX/bin/minipc-info"
+         "$PREFIX/bin/minipc" "$PREFIX/bin/minipc-update" "$PREFIX/bin/minipc-info" "$PREFIX/bin/minipc-corrigir"
 
 # Libera o app DroidNux (e outros apps) a abrir comandos no Termux (RUN_COMMAND)
 mkdir -p "$HOME/.termux"

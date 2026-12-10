@@ -214,6 +214,11 @@ class MainActivity : Activity() {
             5, "Se o desktop fechar sozinho",
             "O Android encerra apps pesados em segundo plano. Para evitar: nas Opções do desenvolvedor, ative \"Desativar restrições de processos filhos\" (se existir) e deixe o Termux sem restrição de bateria.", false
         ) {
+            addView(botao("Corrigir as quedas (guiado)", true) {
+                copiar("minipc-update; minipc-corrigir")
+                Toast.makeText(this@MainActivity, "Comando copiado. Cole no Termux e siga os passos.", Toast.LENGTH_LONG).show()
+                abrirApp(TERMUX)
+            })
             addView(botao("Opções do desenvolvedor", false) {
                 abrirConfig(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
             })
