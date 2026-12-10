@@ -159,7 +159,7 @@ class MainActivity : Activity() {
         })
 
         raiz.addView(cartao(
-            2, "Termux:X11", "A tela do desktop. Na página, baixe o APK universal (ou o do seu aparelho) e instale.", x11
+            2, "Termux:X11", "A tela do desktop. Na página, baixe o termux-x11-default-release.apk e instale (não o sharedUid).", x11
         ) {
             if (!x11) addView(botao("Baixar o Termux:X11", true) { abrirUrl(URL_X11) })
         })

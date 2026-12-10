@@ -5,7 +5,7 @@ Desktop Linux completo (Ubuntu + XFCE com visual estilo Linux Mint) rodando no A
 ## Requisitos
 
 - **Termux** instalado pelo F-Droid ou pelo GitHub (a versão da Play Store está desatualizada e não funciona).
-- App **Termux:X11** (APK nightly): https://github.com/termux/termux-x11/releases — o instalador tenta baixar o APK para você, mas a instalação do APK é manual.
+- App **Termux:X11** (APK nightly: baixe o `termux-x11-default-release.apk`): https://github.com/termux/termux-x11/releases — o instalador tenta baixar o APK para você, mas a instalação do APK é manual.
 - ~6 GB livres e internet.
 - Android 8+ (testado em desenho para Android 12–16).
 
