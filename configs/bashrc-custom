@@ -1,0 +1,89 @@
+# =====================================================================
+#  bashrc-custom — carregado pelo ~/.bashrc dentro do Ubuntu
+# =====================================================================
+
+# Só em shells interativos
+case $- in *i*) ;; *) return 0 2>/dev/null || exit 0 ;; esac
+
+# ----------------------------- Ambiente ------------------------------
+export LANG="${LANG:-pt_BR.UTF-8}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-$(id -u)}"
+export LIBGL_ALWAYS_SOFTWARE=1
+export GALLIUM_DRIVER=llvmpipe
+export MOZ_FAKE_NO_SANDBOX=1
+export MOZ_DISABLE_CONTENT_SANDBOX=1
+export NO_AT_BRIDGE=1
+export PATH="$HOME/.local/bin:$PATH"
+
+if command -v nvim >/dev/null 2>&1; then
+  export EDITOR=nvim VISUAL=nvim
+else
+  export EDITOR=nano VISUAL=nano
+fi
+
+# Quando o desktop está rodando, apps gráficos abertos de um terminal usam a tela :0
+[ -z "${DISPLAY:-}" ] && [ -S /tmp/.X11-unix/X0 ] && export DISPLAY=:0
+[ -z "${PULSE_SERVER:-}" ] && export PULSE_SERVER=127.0.0.1
+
+# ----------------------------- Histórico -----------------------------
+export HISTSIZE=5000
+export HISTFILESIZE=10000
+export HISTCONTROL=ignoreboth:erasedups
+shopt -s histappend checkwinsize cdspell autocd 2>/dev/null || true
+
+# ------------------------------ Prompt -------------------------------
+if [ "$(id -u)" -eq 0 ]; then
+  _cor_usuario='\[\e[1;31m\]'
+else
+  _cor_usuario='\[\e[1;32m\]'
+fi
+PS1="${_cor_usuario}\u@\h\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ "
+unset _cor_usuario
+
+# ------------------------------ Aliases ------------------------------
+alias ls='ls --color=auto'
+alias ll='ls -lah --group-directories-first'
+alias la='ls -A'
+alias l='ls -CF'
+alias ..='cd ..'
+alias ...='cd ../..'
+alias grep='grep --color=auto'
+alias cls='clear'
+alias h='history | tail -n 30'
+alias mem='free -h'
+alias disco='df -h'
+alias portas='ss -tulpn'
+
+alias atualizar='sudo apt-get update && sudo apt-get upgrade -y'
+alias instalar='sudo apt-get install -y'
+alias remover='sudo apt-get remove -y'
+alias buscar='apt-cache search'
+alias limpar='sudo apt-get autoremove -y && sudo apt-get clean'
+
+alias armazenamento='cd ~/Armazenamento'
+alias abrir='xdg-open'
+command -v nvim >/dev/null 2>&1 && alias vim='nvim' && alias vi='nvim'
+alias py='python3'
+alias venv='python3 -m venv .venv && . .venv/bin/activate'
+alias git-log='git log --oneline --graph --decorate -n 20'
+
+# Extrai qualquer arquivo compactado:  extrair arquivo.zip
+extrair() {
+  if [ -z "${1:-}" ] || [ ! -f "$1" ]; then echo "Uso: extrair <arquivo>"; return 1; fi
+  case "$1" in
+    *.tar.bz2|*.tbz2) tar xjf "$1" ;;
+    *.tar.gz|*.tgz)   tar xzf "$1" ;;
+    *.tar.xz)         tar xJf "$1" ;;
+    *.tar)            tar xf  "$1" ;;
+    *.zip)            unzip -q "$1" ;;
+    *.gz)             gunzip "$1" ;;
+    *.xz)             unxz "$1" ;;
+    *) echo "Formato não suportado: $1"; return 1 ;;
+  esac
+}
+
+# Dica do dia ao abrir um terminal (curta, só uma vez por sessão)
+if [ -z "${_MS_BEMVINDO:-}" ]; then
+  export _MS_BEMVINDO=1
+  printf '\e[1;32mDica:\e[0m use \e[1matualizar\e[0m, \e[1minstalar <pacote>\e[0m e \e[1marmazenamento\e[0m (pasta do celular).\n'
+fi
