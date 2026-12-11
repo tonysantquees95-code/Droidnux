@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   apk:
@@ -34,11 +35,13 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME SM=$SM"
           (yes | "$SM" --licenses; yes | "$SM" "platforms;android-34" "build-tools;34.0.0") > sdk.log 2>&1 || { tail -40 sdk.log; exit 1; }
       - id: build
-        name: Compilar
+        name: Compilar (release, versão sobe a cada execução)
         working-directory: android
-        run: set -o pipefail; gradle --no-daemon --stacktrace assembleDebug 2>&1 | tee ../build.log
-      - name: Preparar o APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk DroidNux.apk
+        run: set -o pipefail; gradle --no-daemon --stacktrace assembleRelease -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }} 2>&1 | tee ../build.log
+      - name: Preparar e assinar o APK
+        run: |
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk DroidNux.apk
+          bash .github/assinar-apk.sh DroidNux.apk
       - uses: actions/upload-artifact@v4
         with:
           name: DroidNux-apk
