@@ -80,9 +80,15 @@ else
 fi
 
 info "[3/4] Removendo atalhos e configurações..."
-rm -f "$PREFIX/bin/meu-desktop" "$PREFIX/bin/meu-desktop-shell" "$PREFIX/bin/minipc" "$PREFIX/bin/minipc-update"
+rm -f "$PREFIX/bin/meu-desktop" "$PREFIX/bin/meu-desktop-shell" "$PREFIX/bin/minipc" "$PREFIX/bin/minipc-update" "$PREFIX/bin/minipc-info" "$PREFIX/bin/minipc-corrigir"
 rm -f "$HOME/.shortcuts/Iniciar-Desktop.sh" "$HOME/.meu-sistema.conf"
 rm -rf "$DIR_SISTEMA"
+# O instalador ligou allow-external-apps no Termux (outros apps podiam mandar
+# comandos ao Termux). Desinstalar desfaz isso: tira a linha que ele escreveu.
+if [ -f "$HOME/.termux/termux.properties" ]; then
+  sed -i '/^allow-external-apps *= *true$/d' "$HOME/.termux/termux.properties" 2>/dev/null || true
+  info "allow-external-apps desligado no Termux (vale ao reabrir o Termux)."
+fi
 ok "Atalhos removidos."
 
 info "[4/4] Pacotes do Termux..."
