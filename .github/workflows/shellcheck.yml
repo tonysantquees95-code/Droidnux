@@ -12,6 +12,6 @@ jobs:
   shellcheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Conferir os scripts (só erros; apertar para warning depois)
         run: shellcheck -S error ./*.sh
